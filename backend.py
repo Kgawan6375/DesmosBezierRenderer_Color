@@ -27,7 +27,7 @@ PORT = 5000
 
 FRAME_DIR = 'frames' # The folder where the frames are stored relative to this file
 FILE_EXT = 'png' # Extension for frame files
-COLOUR = '#2464b4' # Hex value of colour for graph output	
+COLOUR = None # Hex value of colour for graph output	
 SCREENSHOT_SIZE = [ None, None ] # [width, height] for downloaded images
 SCREENSHOT_FORMAT = 'png' # Format to use when downloading images
 OPEN_BROWSER = True # Open default browser automatically
@@ -49,7 +49,7 @@ def help():
     print('-Options\n')
     print('\t-f <source>\t\tThe directory from which the frames are stored (e.g. frames)')
     print('\t-e <extension>\t\tThe extension of the frame files (e.g. png)')
-    print('\t-c <colour>\t\tThe colour of the lines to be drawn (e.g. #2464b4)')
+    print('\t-c <colour>\t\tThe colour of the lines to be drawn (e.g. #2464b4). Default, follows colors of image')
     print('\t-b\t\t\tReduce number of lines with bilateral filter for simpler renders')
     print('\t-d\t\t\tDownload rendered frames automatically')
     print('\t-l\t\t\tReduce number of lines with L2 gradient for quicker renders')
@@ -76,8 +76,8 @@ def get_contours(image, nudge = .33):
 
     with frame.get_lock():
         frame.value += 1
-        height.value = max(height.value, image.shape[0])
-        width.value = max(width.value, image.shape[1])
+        height.value = max(height.value, image.shape[0]) + 300
+        width.value = max(width.value, image.shape[1]) + 300
     print('\r--> Frame %d/%d' % (frame.value, len(os.listdir(FRAME_DIR))), end='')
 
     return edged[::-1]
@@ -180,7 +180,6 @@ def get_latex(image):
             start = segment.end_point
     return latex, colors
 
-
 def get_expressions(frame):
     exprid = 0
     exprs = []
@@ -190,8 +189,11 @@ def get_expressions(frame):
     output = get_latex(image)
     for expr in output[0]:
         exprid += 1
-        # print((output[1])[exprid-1] + "\n")
-        exprs.append({'id': 'expr-' + str(exprid), 'latex': expr, 'color': (output[1])[exprid-1], 'secret': True})
+        if COLOUR is not None:
+            print(COLOUR+"\n")
+            exprs.append({'id': 'expr-' + str(exprid), 'latex': expr, 'color': COLOUR, 'secret': True})
+        else:
+            exprs.append({'id': 'expr-' + str(exprid), 'latex': expr, 'color': (output[1])[exprid-1], 'secret': True})
     return exprs
 
 
@@ -208,6 +210,18 @@ def index():
 def client():
     return render_template('index.html', api_key='dcb31709b452b1cf9dc26972add0fda6', # Development-only API_key. See https://www.desmos.com/api/v1.8/docs/index.html#document-api-keys
             height=height.value, width=width.value, total_frames=len(os.listdir(FRAME_DIR)), download_images=DOWNLOAD_IMAGES, show_grid=SHOW_GRID, screenshot_size=SCREENSHOT_SIZE, screenshot_format=SCREENSHOT_FORMAT)
+
+
+def init_worker(colour, frame_dir, file_ext, bilateral, l2_grad, shared_frame, shared_height, shared_width):
+    global COLOUR, FRAME_DIR, FILE_EXT, BILATERAL_FILTER, USE_L2_GRADIENT, frame, height, width
+    COLOUR = colour
+    FRAME_DIR = frame_dir
+    FILE_EXT = file_ext
+    BILATERAL_FILTER = bilateral
+    USE_L2_GRADIENT = l2_grad
+    frame = shared_frame
+    height= shared_height
+    width = shared_width
 
 
 if __name__ == '__main__':
@@ -262,7 +276,11 @@ if __name__ == '__main__':
         help()
         sys.exit(2)
 
-    with multiprocessing.Pool(processes = multiprocessing.cpu_count()) as pool:
+    with multiprocessing.Pool(
+        processes = multiprocessing.cpu_count(),
+        initializer=init_worker,
+        initargs=(COLOUR, FRAME_DIR, FILE_EXT, BILATERAL_FILTER, USE_L2_GRADIENT, frame, height, width)
+        ) as pool:
         print('''  _____                                
  |  __ \                               
  | |  | | ___  ___ _ __ ___   ___  ___ 
