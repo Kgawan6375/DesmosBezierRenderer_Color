@@ -47,10 +47,10 @@
         });
 
         calculator.setMathBounds({
-            left: 0,
-            right: {{ width }},
-            bottom: 0,
-            top: {{ height }}
+            left: -410,
+            right: {{ 2500 }}, //changed the width and height, but need to update to make it fit for all images later
+            bottom: -410,
+            top: {{ 1700 }},
         });
 
         calculator.setExpression({ id: 'frame', latex: 'f=0', color: '#2464b4', sliderBounds: { step: 1, max: {{ total_frames }}, min: 0 } });
